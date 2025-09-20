@@ -1,11 +1,11 @@
 import { GoogleGenAI } from "@google/genai";
 import "dotenv/config";
-import expres from "express";
+import express from "express";
 import multer from "multer";
 import fs from "fs/promises";
 import cors from "cors";
 
-const app = expres();
+const app = express();
 const upload = multer();
 const ai = new GoogleGenAI({});
 
@@ -18,7 +18,8 @@ const geminiModels = {
 
 app.use(cors());
 
-app.use(expres.json());
+app.use(express.json());
+app.use(express.static("static"));
 
 app.post("/generate-text", async (req, res) => {
   // const { body } = req;
@@ -38,6 +39,65 @@ app.post("/generate-text", async (req, res) => {
   res.status(200).json({
     reply: response.text,
   });
+});
+
+app.post("/chat", async (req, res) => {
+  const { conversation } = req.body;
+
+  if (!conversation || !Array.isArray(conversation)) {
+    res.status(400).json({
+      success: false,
+      data: null,
+      message: "Percakapan tidak valid",
+    });
+  }
+
+  let dataIsInvalid = false;
+  conversation.forEach((item) => {
+    if (!item) {
+      dataIsInvalid = true;
+    } else if (typeof item !== "object") {
+      dataIsInvalid = true;
+    } else if (!item.role || !item.message) {
+      dataIsInvalid = true;
+    }
+  });
+
+  if (dataIsInvalid) {
+    return res.status(400).json({
+      success: false,
+      data: null,
+      message: "Ada data yang invalid di dalam percakapan",
+    });
+  }
+
+  const contents = conversation.map((item) => {
+    return {
+      role: item.role,
+      parts: [
+        {
+          text: item.message,
+        },
+      ],
+    };
+  });
+  try {
+    const aiResponse = await ai.models.generateContent({
+      model: geminiModels.text,
+      contents,
+    });
+    return res.status(200).json({
+      success: true,
+      data: aiResponse.text,
+      message: null,
+    });
+  } catch (e) {
+    return res.status(e.code || 500).json({
+      success: false,
+      data: null,
+      message: e.message,
+    });
+  }
 });
 
 // async function main() {
